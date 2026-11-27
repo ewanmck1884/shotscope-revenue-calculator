@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GBP Sales Calculator</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #6b7280;
+    --line: #e5e7eb; --accent: #0b6e4f; --accent-soft: #e7f4ee;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.4;
+  }
+  main { max-width: 860px; margin: 40px auto; padding: 0 16px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: .95rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td.region { font-weight: 700; width: 70px; }
+  td.rule { color: var(--muted); font-size: .9rem; }
+  td.gbp { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+  th.gbp { text-align: right; }
+  .input-wrap { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .input-wrap span { padding: 8px 10px; background: #f9fafb; color: var(--muted); font-size: .9rem; border-right: 1px solid var(--line); min-width: 44px; text-align: center; }
+  input[type=number] { border: none; outline: none; padding: 8px 10px; width: 100%; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  .total { display: flex; justify-content: space-between; align-items: center; background: var(--accent); color: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; }
+  .total .label { font-size: 1rem; opacity: .9; }
+  .total .value { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .rates label, .settings label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 4px; }
+  .row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .row h2 { font-size: 1.05rem; margin: 0; }
+  .status { font-size: .85rem; color: var(--muted); }
+  button { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; font-size: .9rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  select { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: .95rem; background: #fff; }
+  .actions { display: flex; gap: 8px; }
+  @media (max-width: 600px) {
+    td.rule { display: none; } th.rule { display: none; }
+    .total .value { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>GBP Sales Calculator</h1>
+  <p class="sub">Enter amounts by region. UK amounts have 20% VAT removed; all other regions are converted to GBP at the rates below.</p>
+
+  <div class="total">
+    <div class="label">Total (GBP)</div>
+    <div class="value" id="total">£0.00</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h2>Amounts</h2>
+      <div class="actions">
+        <button id="clearBtn" type="button">Clear</button>
+        <button id="copyBtn" type="button">Copy total</button>
+      </div>
+    </div>
+    <table>
+      <thead>
+        <tr><th>Region</th><th>Input</th><th class="rule">Calculation</th><th class="gbp">GBP</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <h2>Exchange rates (1 GBP =)</h2>
+      <div class="actions">
+        <span class="status" id="rateStatus">Loading live rates…</span>
+        <button id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </div>
+    <div class="rates">
+      <div><label for="rate-USD">US Dollar (USD)</label><div class="input-wrap"><span>$</span><input type="number" id="rate-USD" step="0.0001" min="0" value="1.27"></div></div>
+      <div><label for="rate-CAD">Canadian Dollar (CAD)</label><div class="input-wrap"><span>C$</span><input type="number" id="rate-CAD" step="0.0001" min="0" value="1.78"></div></div>
+      <div><label for="rate-EUR">Euro (EUR)</label><div class="input-wrap"><span>€</span><input type="number" id="rate-EUR" step="0.0001" min="0" value="1.19"></div></div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  const REGIONS = [
+    { code: "UK",  symbol: "£",  currency: "GBP" },
+    { code: "US",  symbol: "$",  currency: "USD" },
+    { code: "CA",  symbol: "C$", currency: "CAD" },
+    { code: "EU",  symbol: "€",  currency: "EUR" },
+    { code: "ROW", symbol: "$",  currency: "USD" },
+    { code: "IE",  symbol: "€",  currency: "EUR" },
+  ];
+  const VAT_RATE = 0.20;
+  const gbp = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" });
+  const $ = id => document.getElementById(id);
+
+  // Build rows
+  const tbody = $("rows");
+  REGIONS.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td class="region">${r.code}</td>
+      <td><div class="input-wrap"><span>${r.symbol}</span>
+        <input type="number" id="amt-${r.code}" step="0.01" min="0" placeholder="0.00" inputmode="decimal"></div></td>
+      <td class="rule" id="rule-${r.code}"></td>
+      <td class="gbp" id="out-${r.code}">£0.00</td>`;
+    tbody.appendChild(tr);
+  });
+
+  const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : 0; };
+
+  function calculate() {
+    let total = 0;
+    REGIONS.forEach(r => {
+      const amt = num(`amt-${r.code}`);
+      let out, rule;
+      if (r.code === "UK") {
+        out = amt / (1 + VAT_RATE);
+        rule = "Remove 20% VAT (÷ 1.2)";
+      } else {
+        const rate = num(`rate-${r.currency}`);
+        out = rate > 0 ? amt / rate : 0;
+        rule = `${r.currency} → GBP (÷ ${rate || "–"})`;
+      }
+      $(`rule-${r.code}`).textContent = rule;
+      $(`out-${r.code}`).textContent = gbp.format(out);
+      total += out;
+    });
+    $("total").textContent = gbp.format(total);
+    return total;
+  }
+
+  // Live rates: Frankfurter (ECB data, free, no key), with a fallback source
+  async function loadRates() {
+    $("rateStatus").textContent = "Loading live rates…";
+    const sources = [
+      async () => {
+        const res = await fetch("https://api.frankfurter.dev/v1/latest?base=GBP&symbols=USD,CAD,EUR");
+        if (!res.ok) throw new Error();
+        const d = await res.json();
+        return { rates: d.rates, label: `ECB rates for ${d.date}` };
+      },
+      async () => {
+        const res = await fetch("https://open.er-api.com/v6/latest/GBP");
+        if (!res.ok) throw new Error();
+        const d = await res.json();
+        return { rates: d.rates, label: `Rates updated ${new Date(d.time_last_update_unix * 1000).toLocaleDateString("en-GB")}` };
+      },
+    ];
+    for (const src of sources) {
+      try {
+        const { rates, label } = await src();
+        ["USD", "CAD", "EUR"].forEach(c => { if (rates[c]) $(`rate-${c}`).value = rates[c].toFixed(4); });
+        $("rateStatus").textContent = label;
+        calculate();
+        return;
+      } catch (e) { /* try next source */ }
+    }
+    $("rateStatus").textContent = "Couldn't load live rates — using the values shown (edit them if needed)";
+    calculate();
+  }
+
+  document.addEventListener("input", calculate);
+  $("refreshBtn").addEventListener("click", loadRates);
+  $("clearBtn").addEventListener("click", () => {
+    REGIONS.forEach(r => $(`amt-${r.code}`).value = "");
+    calculate();
+  });
+  $("copyBtn").addEventListener("click", async () => {
+    const t = calculate().toFixed(2);
+    try { await navigator.clipboard.writeText(t); $("copyBtn").textContent = "Copied!"; }
+    catch { $("copyBtn").textContent = t; }
+    setTimeout(() => $("copyBtn").textContent = "Copy total", 1500);
+  });
+
+  calculate();
+  loadRates();
+</script>
+</body>
+</html>
